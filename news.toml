@@ -1,0 +1,44 @@
+# Your judgement of the news. The code never guesses this part.
+#   level = "none" | "important" | "serious"
+#   date  = when you judged it; it stops counting after news_valid_days
+#   value = only for minerals (0 none, 1 threatened, 2 in force)
+#           and ai (how many of the four cut). It stays until you change it.
+#
+# Starting entries come from the dashboard of 2027-01-01. The dashboard records
+# only Calm/Rising/Urgent, so "important" here is inferred from its notes.
+
+[oil]
+level = "important"
+date = 2027-01-01
+note = "Reports that the US is weighing new strikes on Iran."
+
+[chips]
+level = "important"
+date = 2027-01-01
+note = "New US chip export law; China promised countermeasures."
+
+[rates]
+level = "important"
+date = 2027-01-01
+note = "Fed raised rates on Dec 9; Bank of Israel decides on Jan 4."
+
+[europe]
+level = "important"
+date = 2027-01-01
+note = "EU storage is low and the ban on Russian LNG starts."
+
+[israel]
+level = "important"
+date = 2027-01-01
+note = "Coalition deadlock and Iran tension."
+
+[minerals]
+level = "important"
+date = 2027-01-01
+value = 1
+note = "China reportedly considering wider rare earth limits."
+
+[ai]
+level = "none"
+date = 2027-01-01
+value = 0

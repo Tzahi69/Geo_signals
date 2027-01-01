@@ -1,1 +1,69 @@
 # my_G_drive
+
+## Geopolitical signals
+
+Checks nine geopolitical signals against the market numbers that confirm them,
+using the rules in "My geopolitical investing playbook". Needs Python 3.11 or
+newer and nothing else.
+
+```bash
+python3 -m geosignals
+```
+
+It prints the verdict first, then each signal and why it has its status, and
+records the day in `data/history.csv`. A second run on the same day replaces
+that day's record, except that a failed feed never erases a number already
+recorded. `--dry-run` records nothing; `--json` prints data for other
+programs; `--news FILE` uses another news file. The exit code is 1 if any feed failed.
+
+### The rules
+
+| Status | When |
+| --- | --- |
+| Calm | No important news, and the number is normal |
+| Rising | Important news, or the number reached its rising line |
+| Urgent | Serious news **and** a fresh number at its urgent line |
+| Unknown | No usable number and no news. Never shown as Calm |
+
+### The files you edit
+
+- `news.toml`: your judgement of the news for each signal. The code never
+  guesses it. An entry stops counting after 7 days, so old news can't keep a
+  signal Rising. The `value` for minerals and AI spending stays until changed.
+- `signals.toml`: the lines, feeds and settings. Review every three months.
+
+### Where the numbers come from
+
+- FRED: Nasdaq, US 2-year and 10-year yields, high-yield spread (about a day late)
+- Yahoo Finance: Brent and Dutch TTF gas futures. An unofficial feed that limits
+  how often you ask; the code waits and retries
+- Bank of Israel: official shekel-dollar rate
+
+### The daily briefing
+
+A scheduled Claude task runs at 07:37 Israel time. It judges the news, runs this
+program with `--json --dry-run --news`, and writes the result to the dashboard.
+It downloads the code fresh each day, so a pushed change to the lines in
+`signals.toml` takes effect the next morning. It doesn't use `news.toml` or
+write to `data/history.csv`; the dashboard keeps its own daily log.
+
+### Testing the lines on past data
+
+```bash
+python3 -m geosignals.backtest --since 2003-01-01
+```
+
+For each line it shows how often the number reached it, when, and how often the
+Nasdaq then closed 10% or more lower within about six months, next to the same
+figure for ordinary days. Limits: past news is not included, so a real Urgent
+would be rarer; there are few episodes and some overlap; credit spreads only go
+back about three years; and it uses spot Brent, not futures. The two manual
+signals are left out.
+
+### Tests
+
+```bash
+python3 -m unittest discover -s tests
+```
+
+This is general information, not investment advice. It places no trades.
