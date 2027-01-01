@@ -1,1 +1,47 @@
 # my_G_drive
+
+## Geopolitical signals
+
+Checks nine geopolitical signals against the market numbers that confirm them,
+using the rules in "My geopolitical investing playbook". Needs Python 3.11 or
+newer and nothing else.
+
+```bash
+python3 -m geosignals
+```
+
+It prints the verdict first, then each signal and why it has its status, and
+records the day in `data/history.csv`. A second run on the same day replaces
+that day's record. `--dry-run` records nothing; `--json` prints data for other
+programs. The exit code is 1 if any feed failed.
+
+### The rules
+
+| Status | When |
+| --- | --- |
+| Calm | No important news, and the number is normal |
+| Rising | Important news, or the number reached its rising line |
+| Urgent | Serious news **and** a fresh number at its urgent line |
+| Unknown | No usable number and no news. Never shown as Calm |
+
+### The files you edit
+
+- `news.toml`: your judgement of the news for each signal. The code never
+  guesses it. An entry stops counting after 7 days, so old news can't keep a
+  signal Rising. The `value` for minerals and AI spending stays until changed.
+- `signals.toml`: the lines, feeds and settings. Review every three months.
+
+### Where the numbers come from
+
+- FRED: Nasdaq, US 2-year and 10-year yields, high-yield spread (about a day late)
+- Yahoo Finance: Brent and Dutch TTF gas futures. An unofficial feed that limits
+  how often you ask; the code waits and retries
+- Bank of Israel: official shekel-dollar rate
+
+### Tests
+
+```bash
+python3 -m unittest discover -s tests
+```
+
+This is general information, not investment advice. It places no trades.

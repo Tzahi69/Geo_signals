@@ -1,0 +1,110 @@
+# The nine signals from "My geopolitical investing playbook".
+# Lines are starting points, not official limits. Review every three months.
+#
+# kind:  "level"  = the latest value itself
+#        "change" = absolute change over `days` (e.g. yield points)
+#        "pct"    = percent change over `days`
+#        "manual" = no market feed; you record the reading in news.toml
+# A line is crossed when the number reaches it. If urgent < rising, lower is worse.
+
+[settings]
+news_valid_days = 7     # a news entry stops counting after this many days
+together_alarm = 3      # this many urgent signals at once = "the pattern to fear most"
+
+[signals.oil]
+name = "Middle East, oil and shipping"
+measure = "Brent oil, per barrel"
+source = "yahoo:BZ=F"
+kind = "level"
+rising = 80
+urgent = 100
+format = "${:.2f}"
+max_age_days = 5
+pots = "both"
+
+[signals.chips]
+name = "US-China, chips and trade"
+measure = "Nasdaq, change over a week"
+source = "fred:NASDAQCOM"
+kind = "pct"
+days = 7
+rising = -3
+urgent = -7
+format = "{:+.1f}%"
+max_age_days = 5
+pots = "long"
+
+[signals.rates]
+name = "Rates and inflation"
+measure = "US 2-year yield, change over a month"
+source = "fred:DGS2"
+kind = "change"
+days = 30
+rising = 0.25
+urgent = 0.50
+format = "{:+.2f} points"
+max_age_days = 6
+pots = "both"
+
+[signals.europe]
+name = "Russia, Europe and energy"
+measure = "Dutch TTF gas, per MWh"
+source = "yahoo:TTF=F"
+kind = "level"
+rising = 40
+urgent = 100
+format = "€{:.2f}"
+max_age_days = 5
+pots = "long"
+
+[signals.israel]
+name = "Israel's risk level"
+measure = "Shekels per dollar, change over a month"
+source = "boi:RER_USD_ILS"
+kind = "pct"
+days = 30
+rising = 4
+urgent = 8
+format = "{:+.1f}%"
+max_age_days = 5
+pots = "both"
+
+[signals.debt]
+name = "Government debt"
+measure = "US 10-year yield"
+source = "fred:DGS10"
+kind = "level"
+rising = 5.0
+urgent = 5.5
+format = "{:.2f}%"
+max_age_days = 6
+pots = "both"
+
+[signals.minerals]
+name = "Critical minerals"
+measure = "Chinese export limits"
+kind = "manual"
+rising = 1
+urgent = 2
+labels = ["None", "Threatened", "In force"]
+pots = "long"
+
+[signals.credit]
+name = "Credit stress"
+measure = "US high-yield spread"
+source = "fred:BAMLH0A0HYM2"
+kind = "level"
+rising = 4
+urgent = 6
+format = "{:.2f}%"
+max_age_days = 6
+pots = "both"
+
+[signals.ai]
+name = "AI spending"
+measure = "How many of the four largest buyers cut plans"
+kind = "manual"
+rising = 1
+urgent = 2
+labels = ["No cuts", "One cuts", "Two cut", "Three cut", "All four cut"]
+pots = "long"

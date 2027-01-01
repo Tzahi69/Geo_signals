@@ -1,0 +1,10 @@
+date,signal,status,value,asof,news
+2027-01-01,oil,Rising,,,important
+2027-01-01,chips,Rising,-2.755294,2026-12-31,important
+2027-01-01,rates,Rising,0.09,2026-12-30,important
+2027-01-01,europe,Rising,66.64900207519531,2026-12-31,important
+2027-01-01,israel,Rising,3.285232,2026-12-31,important
+2027-01-01,debt,Rising,5.06,2026-12-30,none
+2027-01-01,minerals,Rising,1,2027-01-01,important
+2027-01-01,credit,Calm,3.56,2026-12-30,none
+2027-01-01,ai,Calm,0,2027-01-01,none
