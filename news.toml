@@ -4,6 +4,9 @@
 #   value = only for minerals (0 none, 1 threatened, 2 in force)
 #           and ai (how many of the four cut). It stays until you change it.
 #
+#   rating = only for israel: 0 no negative outlook, 1 one agency negative,
+#           2 two or more negative, or a cut in the past 3 months. Also stays.
+#
 # Starting entries come from the dashboard of 2027-01-01. The dashboard records
 # only Calm/Rising/Urgent, so "important" here is inferred from its notes.
 
@@ -31,6 +34,7 @@ note = "EU storage is low and the ban on Russian LNG starts."
 level = "important"
 date = 2027-01-01
 note = "Coalition deadlock and Iran tension."
+rating = 1  # Fitch outlook negative; S&P and Moody's stable (press reports, Nov 2026)
 
 [minerals]
 level = "important"

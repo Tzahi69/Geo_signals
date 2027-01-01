@@ -1,6 +1,6 @@
 """The playbook's rules. Pure functions: no network, no files, no clock."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
 CALM, RISING, URGENT, UNKNOWN = "Calm", "Rising", "Urgent", "Unknown"
@@ -19,12 +19,33 @@ class Reading:
 
 
 @dataclass(frozen=True)
+class Check:
+    """A slower, supporting number."""
+    id: str
+    name: str
+    text: str
+    asof: date
+    past_line: bool
+
+
+@dataclass(frozen=True)
+class Fall:
+    """How far an index is below its highest close of the past year."""
+    percent: float
+    high: float
+    high_date: date
+    asof: date
+    step: int  # 0, or the playbook step reached: 10, 20 or 30
+
+
+@dataclass(frozen=True)
 class Result:
     id: str
     status: str
     reading: Reading | None
     news_level: str
     why: str
+    checks: tuple[Check, ...] = ()
 
 
 def measure(series: Series, kind: str, days: int = 0) -> tuple[float, date] | None:
@@ -83,3 +104,28 @@ def evaluate(id: str, rising: float, urgent: float, reading: Reading | None,
     if reading.stale:
         return result(UNKNOWN, "the last number is too old")
     return result(CALM, "no important news and a normal number")
+
+
+def with_checks(result: Result, checks: list[Check]) -> Result:
+    """A check past its line lifts Calm or Unknown to Rising, never to Urgent."""
+    past = [c.name for c in checks if c.past_line]
+    if past and result.status in (CALM, UNKNOWN):
+        result = replace(result, status=RISING, why="slower check past its line: " + ", ".join(past))
+    return replace(result, checks=tuple(checks))
+
+
+def monthly_gap(first: Series, second: Series) -> Series:
+    """First (monthly) minus the average of second over the same month."""
+    months: dict[date, list[float]] = {}
+    for d, v in second:
+        months.setdefault(d.replace(day=1), []).append(v)
+    return [(d, v - sum(months[m]) / len(months[m]))
+            for d, v in first if (m := d.replace(day=1)) in months]
+
+
+def fall_from_high(series: Series, high_days: int, steps: list[int]) -> Fall:
+    asof, latest = series[-1]
+    high_date, high = max((p for p in series if p[0] >= asof - timedelta(days=high_days)),
+                          key=lambda p: p[1])
+    percent = round((1 - latest / high) * 100, 6)
+    return Fall(percent, high, high_date, asof, max((s for s in steps if percent >= s), default=0))

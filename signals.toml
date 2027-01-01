@@ -72,6 +72,25 @@ latest_format = "{:.3f}"
 max_age_days = 5
 pots = "both"
 
+# Slower checks. Past its line, a check lifts a Calm signal to Rising, never to Urgent.
+[[signals.israel.checks]]
+id = "bond_gap"
+name = "Israeli minus US 10-year yield, change over 3 months"
+kind = "gap"            # first source minus the monthly average of the second
+sources = ["fred:IRLTLT01ILM156N", "fred:DGS10"]
+months = 3
+rising = 0.5
+format = "{:+.2f} points"
+latest_format = "{:+.2f} points"
+max_age_days = 110      # monthly figures, published weeks later
+
+[[signals.israel.checks]]
+id = "rating"
+name = "Credit rating (S&P, Moody's, Fitch)"
+kind = "manual"         # recorded as `rating` under [israel] in news.toml
+rising = 2
+labels = ["No negative outlook", "One negative outlook", "Two or more negative outlooks, or a recent cut"]
+
 [signals.debt]
 name = "Government debt"
 measure = "US 10-year yield"
@@ -111,3 +130,29 @@ rising = 1
 urgent = 2
 labels = ["No cuts", "One cuts", "Two cut", "Three cut", "All four cut"]
 pots = "long"
+
+# How far stocks are below their highest close of the past year, with the
+# playbook's rule for each step. The deepest index decides which rule applies.
+[stocks]
+high_days = 365
+max_age_days = 5
+
+[stocks.indexes]
+nasdaq = { name = "Nasdaq", source = "fred:NASDAQCOM" }
+sp500 = { name = "S&P 500", source = "fred:SP500" }
+ta125 = { name = "Tel Aviv 125", source = "yahoo:^TA125.TA" }
+
+[[stocks.steps]]
+fall = 10
+short = "Do nothing."
+long = "Do nothing. Falls this size are common."
+
+[[stocks.steps]]
+fall = 20
+short = "Confirm it holds no stocks."
+long = "Check your split and rebalance if it drifted more than 5 points."
+
+[[stocks.steps]]
+fall = 30
+short = "Leave it alone."
+long = "Hold. Reread why you own each holding, and sell only if that reason is gone."

@@ -7,14 +7,16 @@ import sys
 import tomllib
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from . import sources
-from .rules import CALM, RISING, UNKNOWN, URGENT, Reading, Result, evaluate, measure
+from .rules import (CALM, RISING, UNKNOWN, URGENT, Check, Fall, Reading, Result, evaluate,
+                    fall_from_high, measure, monthly_gap, with_checks)
 
 ROOT = Path(__file__).resolve().parent.parent
 HISTORY_FIELDS = ["date", "signal", "status", "value", "asof", "news"]
+FEED_ERRORS = (OSError, ValueError, KeyError, IndexError, TypeError)
 ORDER = {URGENT: 0, RISING: 1, UNKNOWN: 2, CALM: 3}
 POTS = {"both": "both pots", "short": "the 1-2 year pot", "long": "the 3-7 year pot"}
 
@@ -49,6 +51,47 @@ def read_signal(signal: dict, entry: dict, today: date, fetch) -> Reading | None
     return Reading(value, asof, signal["format"].format(value), stale, latest)
 
 
+def read_check(check: dict, entry: dict, today: date, fetch) -> Check | None:
+    """None when there is no usable number: a check never counts on old data."""
+    if check["kind"] == "manual":
+        if check["id"] not in entry:
+            return None
+        value = entry[check["id"]]
+        return Check(check["id"], check["name"], check["labels"][value], entry["date"],
+                     value >= check["rising"])
+    since = today - timedelta(days=400)
+    gap = monthly_gap(*(fetch(source, today, since) for source in check["sources"]))
+    if len(gap) <= check["months"] or (today - gap[-1][0]).days > check["max_age_days"]:
+        return None
+    asof, latest = gap[-1]
+    change = round(latest - gap[-1 - check["months"]][1], 6)
+    text = f"{check['format'].format(change)} (gap now {check['latest_format'].format(latest)})"
+    return Check(check["id"], check["name"], text, asof, change >= check["rising"])
+
+
+def read_falls(stocks: dict, today: date, fetch=sources.fetch) -> tuple[dict[str, Fall], dict]:
+    """Returns (falls, errors) by index. Old prices count as an error, not as a calm market."""
+    steps = [step["fall"] for step in stocks["steps"]]
+    since = today - timedelta(days=stocks["high_days"] + 30)
+    falls, errors = {}, {}
+    with ThreadPoolExecutor() as pool:
+        jobs = {id: pool.submit(fetch, index["source"], today, since)
+                for id, index in stocks["indexes"].items()}
+    for id, job in jobs.items():
+        try:
+            fall = fall_from_high([p for p in job.result() if p[0] <= today], stocks["high_days"], steps)
+            if (today - fall.asof).days > stocks["max_age_days"]:
+                raise ValueError(f"latest price is from {fall.asof}")
+            falls[id] = fall
+        except FEED_ERRORS as error:
+            errors[id] = f"{type(error).__name__}: {error}"
+    return falls, errors
+
+
+def step_name(fall: Fall) -> str:
+    return f"{fall.step}%" if fall.step else "None"
+
+
 def run(config: dict, news: dict, today: date, fetch=sources.fetch):
     """Returns (results, errors). One broken feed never stops the others."""
     unknown = set(news) - set(config["signals"])
@@ -59,14 +102,23 @@ def run(config: dict, news: dict, today: date, fetch=sources.fetch):
     with ThreadPoolExecutor() as pool:
         readings = {id: pool.submit(read_signal, signal, news.get(id, {}), today, fetch)
                     for id, signal in signals.items()}
+        checks = {(id, check["id"]): pool.submit(read_check, check, news.get(id, {}), today, fetch)
+                  for id, signal in signals.items() for check in signal.get("checks", [])}
     for id, signal in signals.items():
         entry = news.get(id, {})
         level = news_level(entry, today, config["settings"]["news_valid_days"])
         try:
             reading = readings[id].result()
-        except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
+        except FEED_ERRORS as error:
             reading, errors[id] = None, f"{type(error).__name__}: {error}"
-        results.append(evaluate(id, signal["rising"], signal["urgent"], reading, level))
+        found = []
+        for check in signal.get("checks", []):
+            try:
+                found.append(checks[id, check["id"]].result())
+            except FEED_ERRORS as error:
+                errors[f"{id}.{check['id']}"] = f"{type(error).__name__}: {error}"
+        result = evaluate(id, signal["rising"], signal["urgent"], reading, level)
+        results.append(with_checks(result, [c for c in found if c]))
     return results, errors
 
 
@@ -83,21 +135,24 @@ def previous_statuses(history: list[dict], today: date) -> dict[str, str]:
     return {r["signal"]: r["status"] for r in history if days and r["date"] == max(days)}
 
 
-def save_history(path: Path, history: list[dict], results: list[Result], today: date) -> None:
+def save_history(path: Path, history: list[dict], results: list[Result], today: date,
+                 falls: dict[str, Fall] | None = None) -> None:
     """Running twice in a day replaces that day's rows, but never a number with a gap."""
     rows = [row for row in history if row["date"] != today.isoformat()]
     recorded = {row["signal"]: row for row in history
                 if row["date"] == today.isoformat() and row["value"] != ""}
     for r in results:
-        if r.reading is None and r.id in recorded:
-            rows.append(recorded[r.id])
-            continue
-        rows.append({
+        rows.append(recorded[r.id] if r.reading is None and r.id in recorded else {
             "date": today.isoformat(), "signal": r.id, "status": r.status,
             "value": r.reading.value if r.reading else "",
             "asof": r.reading.asof.isoformat() if r.reading else "",
             "news": r.news_level,
         })
+    for id, fall in (falls or {}).items():
+        rows.append({"date": today.isoformat(), "signal": f"fall:{id}", "status": step_name(fall),
+                     "value": fall.percent, "asof": fall.asof.isoformat(), "news": ""})
+    written = {row["signal"] for row in rows if row["date"] == today.isoformat()}
+    rows += [row for id, row in recorded.items() if id.startswith("fall:") and id not in written]
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, HISTORY_FIELDS, lineterminator="\n")
@@ -105,17 +160,38 @@ def save_history(path: Path, history: list[dict], results: list[Result], today: 
         writer.writerows(sorted(rows, key=lambda row: row["date"]))
 
 
-def report(config: dict, results: list[Result], errors: dict, before: dict, today: date) -> str:
+def rule_for(stocks: dict, falls: dict[str, Fall]) -> dict | None:
+    deepest = max((f.step for f in falls.values()), default=0)
+    return next((step for step in stocks["steps"] if step["fall"] == deepest), None)
+
+
+def stock_lines(stocks: dict, falls: dict[str, Fall]) -> list[str]:
+    lines = ["", "Stocks, below their highest close of the past year:"]
+    lines += [f"  {stocks['indexes'][id]['name']}: {f.percent:.1f}% below {f.high_date} (close of {f.asof})"
+              for id, f in falls.items()]
+    rule = rule_for(stocks, falls)
+    if rule:
+        lines.append(f"  The {rule['fall']}% rule applies. 1-2 year pot: {rule['short']} "
+                     f"3-7 year pot: {rule['long']}")
+    else:
+        lines.append(f"  No rule applies below {stocks['steps'][0]['fall']}%.")
+    return lines
+
+
+def report(config: dict, results: list[Result], errors: dict, before: dict, today: date,
+           falls: dict[str, Fall] | None = None) -> str:
+    falls = falls or {}
     signals = config["signals"]
     urgent = [r for r in results if r.status == URGENT]
     changed = [r for r in results if r.id in before and before[r.id] != r.status]
     unknown = [r for r in results if r.status == UNKNOWN]
+    moved = [id for id, f in falls.items() if before.get(f"fall:{id}", step_name(f)) != step_name(f)]
 
     if urgent:
         verdict = "URGENT: " + ", ".join(signals[r.id]["name"] for r in urgent)
     elif not before:
         verdict = "First run: nothing to compare with yet. No signal is urgent."
-    elif changed:
+    elif changed or moved:
         verdict = "Something changed. No signal is urgent."
     else:
         verdict = "Nothing changed. You are done for today."
@@ -129,10 +205,13 @@ def report(config: dict, results: list[Result], errors: dict, before: dict, toda
     if urgent:
         lines.append("Write down what you plan to do, then wait at least 48 hours.")
         lines += [f"  {signals[r.id]['name']} affects {POTS[signals[r.id]['pots']]}." for r in urgent]
-    if changed:
+    if changed or moved:
         lines += ["", "Changed since the last run:"]
+        lines += [f"  {config['stocks']['indexes'][id]['name']} fall step: "
+                  f"{before[f'fall:{id}']} -> {step_name(falls[id])}" for id in moved]
         lines += [f"  {signals[r.id]['name']}: {before[r.id]} -> {r.status}" for r in changed]
 
+    lines += stock_lines(config["stocks"], falls) if falls else []
     lines.append("")
     for r in sorted(results, key=lambda r: ORDER[r.status]):
         number = "no number"
@@ -140,6 +219,7 @@ def report(config: dict, results: list[Result], errors: dict, before: dict, toda
             number = f"{r.reading.text} ({r.reading.asof}{', OLD' if r.reading.stale else ''})"
         lines.append(f"{r.status:8} {signals[r.id]['name']}: {number}")
         lines.append(f"{'':8} {signals[r.id]['measure']}. Why: {r.why}.")
+        lines += [f"{'':8} {c.name}: {c.text}{' PAST ITS LINE' if c.past_line else ''}" for c in r.checks]
         if r.id in errors:
             lines.append(f"{'':8} Could not fetch: {errors[r.id]}")
 
@@ -149,7 +229,8 @@ def report(config: dict, results: list[Result], errors: dict, before: dict, toda
     return "\n".join(lines)
 
 
-def as_json(results: list[Result], errors: dict, before: dict, today: date) -> str:
+def as_json(config: dict, results: list[Result], errors: dict, before: dict, today: date,
+            falls: dict[str, Fall]) -> str:
     return json.dumps({
         "date": today.isoformat(),
         "signals": [{
@@ -160,7 +241,16 @@ def as_json(results: list[Result], errors: dict, before: dict, today: date) -> s
             "asof": r.reading.asof.isoformat() if r.reading else None,
             "stale": r.reading.stale if r.reading else None,
             "news": r.news_level, "why": r.why, "error": errors.get(r.id),
+            "checks": [{"id": c.id, "name": c.name, "text": c.text, "asof": c.asof.isoformat(),
+                        "past_line": c.past_line} for c in r.checks],
         } for r in results],
+        "stocks": [{
+            "id": id, "name": config["stocks"]["indexes"][id]["name"],
+            "fall": f"{f.percent:.1f}%", "step": f.step, "high": f.high,
+            "high_date": f.high_date.isoformat(), "asof": f.asof.isoformat(),
+        } for id, f in falls.items()],
+        "stock_rule": rule_for(config["stocks"], falls),
+        "errors": errors,
     }, indent=2, ensure_ascii=False)
 
 
@@ -177,10 +267,12 @@ def main(argv: list[str] | None = None) -> int:
     history = load_history(history_path)
     before = previous_statuses(history, today)
     results, errors = run(config, news, today)
-    print(as_json(results, errors, before, today) if args.json
-          else report(config, results, errors, before, today))
+    falls, fall_errors = read_falls(config["stocks"], today)
+    errors |= fall_errors
+    print(as_json(config, results, errors, before, today, falls) if args.json
+          else report(config, results, errors, before, today, falls))
     if not args.dry_run:
-        save_history(history_path, history, results, today)
+        save_history(history_path, history, results, today, falls)
     if errors:
         print(f"{len(errors)} feed(s) failed: {', '.join(errors)}", file=sys.stderr)
     return 1 if errors else 0
