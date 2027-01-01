@@ -1,5 +1,6 @@
 """The playbook's rules. Pure functions: no network, no files, no clock."""
 
+from bisect import bisect_left
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
@@ -36,6 +37,15 @@ class Fall:
     high_date: date
     asof: date
     step: int  # 0, or the playbook step reached: 10, 20 or 30
+
+
+@dataclass(frozen=True)
+class Background:
+    """A number for context only. It has no line and never touches a status."""
+    value: float
+    asof: date
+    rank: int  # percent of the past values that were lower
+    stale: bool
 
 
 @dataclass(frozen=True)
@@ -121,6 +131,11 @@ def monthly_gap(first: Series, second: Series) -> Series:
         months.setdefault(d.replace(day=1), []).append(v)
     return [(d, v - sum(months[m]) / len(months[m]))
             for d, v in first if (m := d.replace(day=1)) in months]
+
+
+def percent_lower(past: list[float], value: float) -> int:
+    """Percent of past values below this one. past must be sorted."""
+    return round(100 * bisect_left(past, value) / len(past))
 
 
 def fall_from_high(series: Series, high_days: int, steps: list[int]) -> Fall:

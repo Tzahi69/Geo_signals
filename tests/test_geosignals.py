@@ -184,6 +184,28 @@ class Runs(unittest.TestCase):
             self.assertEqual(cli.previous_statuses(cli.load_history(path), TODAY + timedelta(days=1)),
                              {"fall:nasdaq": "20%", "fall:ta125": "None"})
 
+    def test_background_is_information_only(self):
+        def fetch(source, today, since=None):
+            if source == "fred:VIXCLS":
+                raise OSError("down")
+            return [(TODAY - timedelta(days=200 - i), float(i)) for i in range(100)]
+        found, errors = cli.read_background(CONFIG["background"], TODAY, fetch)
+        self.assertEqual(list(errors), ["vix"])
+        self.assertEqual((found["stress"].rank, found["stress"].stale), (99, True))
+        text = "\n".join(cli.background_lines(CONFIG["background"], found, errors))
+        self.assertIn("could not fetch", text)
+        self.assertIn("OLD", text)
+        data = json.loads(cli.as_json(CONFIG, [], {}, {}, TODAY, {}, found, errors))
+        self.assertEqual(data["errors"], {})
+        self.assertEqual([b["id"] for b in data["background"] if b["error"]], ["vix"])
+
+    def test_gpr_feed(self):
+        text = ("month,country,country_code,share_recent,share_historical\n"
+                "1984-12,Israel,ISR,,1.0\n2026-10,Israel,ISR,1.3,1.2\n"
+                "2026-11,Israel,ISR,0.9,0.8\n2026-11,Italy,ITA,5.0,5.0\n")
+        with mock.patch.object(sources, "_get", return_value=text):
+            self.assertEqual(sources.fetch("gpr:ISR", TODAY, date(2026, 11, 1)), [(date(2026, 11, 1), 0.9)])
+
 
 if __name__ == "__main__":
     unittest.main()

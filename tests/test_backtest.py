@@ -1,7 +1,7 @@
 import unittest
 from datetime import date, timedelta
 
-from geosignals.backtest import episodes, followed_by_fall, measure_all, worst_ahead
+from geosignals.backtest import episodes, followed_by_fall, measure_all, rank_all, worst_ahead
 from geosignals.rules import measure
 
 D = date(2020, 1, 1)
@@ -24,6 +24,17 @@ class Backtest(unittest.TestCase):
         worst = worst_ahead(stocks, 2)
         self.assertEqual([round(w) for _, w in worst], [90, -11, -6, 35])
         self.assertEqual(followed_by_fall([d for d, _ in stocks], worst), (1, 4))
+
+    def test_rank_uses_only_the_past_window_and_the_publication_date(self):
+        series = [(D + timedelta(days=30 * i), float((i * 37) % 101)) for i in range(200)]
+        ranks = rank_all(series, 10, 35)
+        window = timedelta(days=round(3652.5))
+        expected = []
+        for i, (d, v) in enumerate(series):
+            past = [x for e, x in series[:i + 1] if e >= d - window]
+            if (d - D).days >= 365.25 * 5:
+                expected.append((d + timedelta(days=35), round(100 * sum(x < v for x in past) / len(past))))
+        self.assertEqual(ranks, expected)
 
 
 if __name__ == "__main__":
