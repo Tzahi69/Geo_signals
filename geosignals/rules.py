@@ -15,6 +15,7 @@ class Reading:
     asof: date
     text: str
     stale: bool = False
+    latest: str | None = None  # the underlying value, when `text` is a change
 
 
 @dataclass(frozen=True)

@@ -1,4 +1,4 @@
-"""python -m geosignals [--json] [--dry-run]"""
+"""python -m geosignals [--json] [--dry-run] [--news FILE]"""
 
 import argparse
 import csv
@@ -45,7 +45,8 @@ def read_signal(signal: dict, entry: dict, today: date, fetch) -> Reading | None
         return None
     value, asof = found
     stale = (today - asof).days > signal["max_age_days"]
-    return Reading(value, asof, signal["format"].format(value), stale)
+    latest = signal["latest_format"].format(series[-1][1]) if "latest_format" in signal else None
+    return Reading(value, asof, signal["format"].format(value), stale, latest)
 
 
 def run(config: dict, news: dict, today: date, fetch=sources.fetch):
@@ -94,6 +95,7 @@ def save_history(path: Path, history: list[dict], results: list[Result], today: 
         rows.append({
             "date": today.isoformat(), "signal": r.id, "status": r.status,
             "value": r.reading.value if r.reading else "",
+            "latest": r.reading.latest if r.reading else None,
             "asof": r.reading.asof.isoformat() if r.reading else "",
             "news": r.news_level,
         })
@@ -155,6 +157,7 @@ def as_json(results: list[Result], errors: dict, before: dict, today: date) -> s
             "id": r.id, "status": r.status, "previous": before.get(r.id),
             "value": r.reading.value if r.reading else None,
             "reading": r.reading.text if r.reading else None,
+            "latest": r.reading.latest if r.reading else None,
             "asof": r.reading.asof.isoformat() if r.reading else None,
             "stale": r.reading.stale if r.reading else None,
             "news": r.news_level, "why": r.why, "error": errors.get(r.id),
@@ -166,10 +169,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="geosignals", description="Check the nine geopolitical signals.")
     parser.add_argument("--json", action="store_true", help="print machine-readable output")
     parser.add_argument("--dry-run", action="store_true", help="do not record today in the history")
+    parser.add_argument("--news", type=Path, default=ROOT / "news.toml", help="news file to use")
     args = parser.parse_args(argv)
 
     today = date.today()
-    config, news = load(ROOT / "signals.toml"), load(ROOT / "news.toml")
+    config, news = load(ROOT / "signals.toml"), load(args.news)
     history_path = ROOT / "data" / "history.csv"
     history = load_history(history_path)
     before = previous_statuses(history, today)

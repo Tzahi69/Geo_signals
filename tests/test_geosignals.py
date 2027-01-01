@@ -91,6 +91,12 @@ class Runs(unittest.TestCase):
         self.assertEqual(list(errors), ["debt"])
         self.assertIn("incomplete", cli.report(CONFIG, results, errors, {}, TODAY))
 
+    def test_latest_value_is_reported_beside_a_change(self):
+        results, _ = cli.run(CONFIG, {}, TODAY, self.fetch)
+        readings = {r.id: r.reading for r in results}
+        self.assertEqual((readings["israel"].text, readings["israel"].latest), ("+0.0%", "50.000"))
+        self.assertIsNone(readings["oil"].latest)
+
     def test_manual_signal(self):
         for value, level, expected in [(0, "none", CALM), (1, "none", RISING),
                                        (2, "important", RISING), (2, "serious", URGENT)]:

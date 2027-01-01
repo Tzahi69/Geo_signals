@@ -14,7 +14,7 @@ It prints the verdict first, then each signal and why it has its status, and
 records the day in `data/history.csv`. A second run on the same day replaces
 that day's record, except that a failed feed never erases a number already
 recorded. `--dry-run` records nothing; `--json` prints data for other
-programs. The exit code is 1 if any feed failed.
+programs; `--news FILE` uses another news file. The exit code is 1 if any feed failed.
 
 ### The rules
 
@@ -38,6 +38,14 @@ programs. The exit code is 1 if any feed failed.
 - Yahoo Finance: Brent and Dutch TTF gas futures. An unofficial feed that limits
   how often you ask; the code waits and retries
 - Bank of Israel: official shekel-dollar rate
+
+### The daily briefing
+
+A scheduled Claude task runs at 07:37 Israel time. It judges the news, runs this
+program with `--json --dry-run --news`, and writes the result to the dashboard.
+It downloads the code fresh each day, so a pushed change to the lines in
+`signals.toml` takes effect the next morning. It doesn't use `news.toml` or
+write to `data/history.csv`; the dashboard keeps its own daily log.
 
 ### Testing the lines on past data
 

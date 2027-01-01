@@ -5,6 +5,7 @@
 #        "change" = absolute change over `days` (e.g. yield points)
 #        "pct"    = percent change over `days`
 #        "manual" = no market feed; you record the reading in news.toml
+# latest_format also reports the latest value beside a change, for the dashboard.
 # A line is crossed when the number reaches it. If urgent < rising, lower is worse.
 
 [settings]
@@ -43,6 +44,7 @@ days = 30
 rising = 0.25
 urgent = 0.50
 format = "{:+.2f} points"
+latest_format = "{:.2f}%"
 max_age_days = 6
 pots = "both"
 
@@ -66,6 +68,7 @@ days = 30
 rising = 4
 urgent = 8
 format = "{:+.1f}%"
+latest_format = "{:.3f}"
 max_age_days = 5
 pots = "both"
 
