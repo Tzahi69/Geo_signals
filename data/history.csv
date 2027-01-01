@@ -1,5 +1,5 @@
 date,signal,status,value,asof,news
-2027-01-01,oil,Rising,,,important
+2027-01-01,oil,Rising,90.33000183105469,2026-12-31,important
 2027-01-01,chips,Rising,-2.755294,2026-12-31,important
 2027-01-01,rates,Rising,0.09,2026-12-30,important
 2027-01-01,europe,Rising,66.64900207519531,2026-12-31,important

@@ -121,6 +121,15 @@ class Runs(unittest.TestCase):
         before["oil"] = URGENT
         self.assertIn("Urgent -> Calm", cli.report(CONFIG, results, {}, before, TODAY))
 
+    def test_failed_rerun_keeps_the_number_recorded_earlier_today(self):
+        good = evaluate("oil", 80, 100, Reading(90, TODAY, "90"), "none")
+        failed = evaluate("oil", 80, 100, None, "none")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "history.csv"
+            cli.save_history(path, [], [good], TODAY)
+            cli.save_history(path, cli.load_history(path), [failed], TODAY)
+            self.assertEqual(cli.load_history(path)[0]["value"], "90")
+
     def test_three_urgent_together(self):
         results = [evaluate(i, 1, 2, Reading(3, TODAY, "3"), "serious") for i in ("oil", "chips", "debt")]
         text = cli.report(CONFIG, results, {}, {}, TODAY)

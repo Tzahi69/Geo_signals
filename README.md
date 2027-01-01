@@ -12,7 +12,8 @@ python3 -m geosignals
 
 It prints the verdict first, then each signal and why it has its status, and
 records the day in `data/history.csv`. A second run on the same day replaces
-that day's record. `--dry-run` records nothing; `--json` prints data for other
+that day's record, except that a failed feed never erases a number already
+recorded. `--dry-run` records nothing; `--json` prints data for other
 programs. The exit code is 1 if any feed failed.
 
 ### The rules

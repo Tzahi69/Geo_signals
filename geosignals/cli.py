@@ -83,9 +83,14 @@ def previous_statuses(history: list[dict], today: date) -> dict[str, str]:
 
 
 def save_history(path: Path, history: list[dict], results: list[Result], today: date) -> None:
-    """Running twice in a day replaces that day's rows."""
+    """Running twice in a day replaces that day's rows, but never a number with a gap."""
     rows = [row for row in history if row["date"] != today.isoformat()]
+    recorded = {row["signal"]: row for row in history
+                if row["date"] == today.isoformat() and row["value"] != ""}
     for r in results:
+        if r.reading is None and r.id in recorded:
+            rows.append(recorded[r.id])
+            continue
         rows.append({
             "date": today.isoformat(), "signal": r.id, "status": r.status,
             "value": r.reading.value if r.reading else "",
