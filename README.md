@@ -65,7 +65,8 @@ A scheduled Claude task runs at 07:37 Israel time. It judges the news, runs this
 program with `--json --dry-run --news`, and writes the result to the dashboard.
 It downloads the code fresh each day, so a pushed change to the lines in
 `signals.toml` takes effect the next morning. It doesn't use `news.toml` or
-write to `data/history.csv`; the dashboard keeps its own daily log.
+write to `data/history.csv`; the dashboard keeps its own daily log, with each
+signal's status and the `points` from the JSON output, which extend its charts.
 
 ### Testing the lines on past data
 
