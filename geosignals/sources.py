@@ -14,6 +14,7 @@ from .rules import Series
 
 LOOKBACK_DAYS = 75  # enough for a one-month change across holidays
 RATE_LIMIT_WAITS = (5, 15)  # seconds
+GPR = "https://raw.githubusercontent.com/datasets/geopolitical-risk-index/main/data/"
 _one_at_a_time = threading.Lock()
 
 
@@ -37,17 +38,22 @@ def _get_patiently(url: str, waits=RATE_LIMIT_WAITS) -> str:
         return _get(url, "geosignals/1.0")
 
 
-def parse_csv(text: str, date_column: str | None, value_column: str) -> Series:
-    """date_column None means the first column. Blank and '.' cells are gaps."""
+def parse_csv(text: str, date_column: str | None, value_column: str,
+              only: tuple[str, str] | None = None) -> Series:
+    """date_column None means the first column. Blank and '.' cells are gaps.
+
+    A month like 2026-11 becomes its first day. only=(column, value) keeps matching rows.
+    """
     reader = csv.DictReader(io.StringIO(text))
     fields = reader.fieldnames or []
     date_column = date_column or (fields[0] if fields else "")
     if date_column not in fields or value_column not in fields:
         raise ValueError(f"unexpected columns: {fields[:8]}")
     return sorted(
-        (date.fromisoformat(row[date_column][:10]), float(row[value_column]))
+        (date.fromisoformat((row[date_column] + "-01")[:10]), float(row[value_column]))
         for row in reader
         if row[value_column] not in ("", ".", "NaN", None)
+        and (only is None or row[only[0]] == only[1])
     )
 
 
@@ -81,4 +87,10 @@ def fetch(source: str, today: date, since: date | None = None) -> Series:
         url = ("https://edge.boi.gov.il/FusionEdgeServer/sdmx/v2/data/dataflow/"
                f"BOI.STATISTICS/EXR/1.0/{quoted}?startperiod={start}&format=csv")
         return parse_csv(_get(url), "TIME_PERIOD", "OBS_VALUE")
+    if feed == "gpr":  # "world", or a country code such as ISR
+        if code == "world":
+            series = parse_csv(_get(GPR + "recent.csv"), "month", "index")
+        else:
+            series = parse_csv(_get(GPR + "countries.csv"), "month", "share_recent", ("country_code", code))
+        return [point for point in series if point[0] >= since]
     raise ValueError(f"unknown feed: {source}")

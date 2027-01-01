@@ -11,8 +11,8 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from . import sources
-from .rules import (CALM, RISING, UNKNOWN, URGENT, Check, Fall, Reading, Result, evaluate,
-                    fall_from_high, measure, monthly_gap, with_checks)
+from .rules import (CALM, RISING, UNKNOWN, URGENT, Background, Check, Fall, Reading, Result, evaluate,
+                    fall_from_high, measure, monthly_gap, percent_lower, with_checks)
 
 ROOT = Path(__file__).resolve().parent.parent
 HISTORY_FIELDS = ["date", "signal", "status", "value", "asof", "news"]
@@ -86,6 +86,38 @@ def read_falls(stocks: dict, today: date, fetch=sources.fetch) -> tuple[dict[str
         except FEED_ERRORS as error:
             errors[id] = f"{type(error).__name__}: {error}"
     return falls, errors
+
+
+def read_background(background: dict, today: date, fetch=sources.fetch) -> tuple[dict[str, Background], dict]:
+    """Returns (numbers, errors) by id. Kept apart from the signals' errors on purpose:
+    a missing background number doesn't make the nine signals incomplete."""
+    since = today - timedelta(days=round(365.25 * background["years"]))
+    found, errors = {}, {}
+    with ThreadPoolExecutor() as pool:
+        jobs = {id: pool.submit(fetch, item["source"], today, since)
+                for id, item in background["items"].items()}
+    for id, job in jobs.items():
+        try:
+            series = [p for p in job.result() if p[0] <= today]
+            asof, value = series[-1]
+            stale = (today - asof).days > background["items"][id]["max_age_days"]
+            found[id] = Background(value, asof, percent_lower(sorted(v for _, v in series), value), stale)
+        except FEED_ERRORS as error:
+            errors[id] = f"{type(error).__name__}: {error}"
+    return found, errors
+
+
+def background_lines(background: dict, found: dict[str, Background], errors: dict) -> list[str]:
+    lines = ["", "Background, for information only (it changes no status):"]
+    for id, item in background["items"].items():
+        if id in found:
+            b = found[id]
+            lines.append(f"  {item['name']}: {item['format'].format(b.value)} "
+                         f"({b.asof}{', OLD' if b.stale else ''}). Higher than {b.rank}% "
+                         f"of the past {background['years']} years")
+        elif id in errors:
+            lines.append(f"  {item['name']}: could not fetch ({errors[id]})")
+    return lines
 
 
 def step_name(fall: Fall) -> str:
@@ -179,7 +211,7 @@ def stock_lines(stocks: dict, falls: dict[str, Fall]) -> list[str]:
 
 
 def report(config: dict, results: list[Result], errors: dict, before: dict, today: date,
-           falls: dict[str, Fall] | None = None) -> str:
+           falls: dict[str, Fall] | None = None, background: list[str] | None = None) -> str:
     falls = falls or {}
     signals = config["signals"]
     urgent = [r for r in results if r.status == URGENT]
@@ -223,6 +255,7 @@ def report(config: dict, results: list[Result], errors: dict, before: dict, toda
         if r.id in errors:
             lines.append(f"{'':8} Could not fetch: {errors[r.id]}")
 
+    lines += background or []
     counts = Counter(r.status for r in results)
     lines += ["", ", ".join(f"{counts[s]} {s.lower()}" for s in ORDER if counts[s] or s != UNKNOWN),
               "General information, not investment advice."]
@@ -230,7 +263,7 @@ def report(config: dict, results: list[Result], errors: dict, before: dict, toda
 
 
 def as_json(config: dict, results: list[Result], errors: dict, before: dict, today: date,
-            falls: dict[str, Fall]) -> str:
+            falls: dict[str, Fall], found: dict[str, Background], missing: dict) -> str:
     return json.dumps({
         "date": today.isoformat(),
         "signals": [{
@@ -250,6 +283,15 @@ def as_json(config: dict, results: list[Result], errors: dict, before: dict, tod
             "high_date": f.high_date.isoformat(), "asof": f.asof.isoformat(),
         } for id, f in falls.items()],
         "stock_rule": rule_for(config["stocks"], falls),
+        "background": [{
+            "id": id, "name": item["name"], "about": item["about"],
+            "reading": item["format"].format(found[id].value) if id in found else None,
+            "higher_than_percent": found[id].rank if id in found else None,
+            "years": config["background"]["years"],
+            "asof": found[id].asof.isoformat() if id in found else None,
+            "stale": found[id].stale if id in found else None,
+            "error": missing.get(id),
+        } for id, item in config["background"]["items"].items()],
         "errors": errors,
     }, indent=2, ensure_ascii=False)
 
@@ -269,8 +311,12 @@ def main(argv: list[str] | None = None) -> int:
     results, errors = run(config, news, today)
     falls, fall_errors = read_falls(config["stocks"], today)
     errors |= fall_errors
-    print(as_json(config, results, errors, before, today, falls) if args.json
-          else report(config, results, errors, before, today, falls))
+    found, missing = read_background(config["background"], today)
+    if args.json:
+        print(as_json(config, results, errors, before, today, falls, found, missing))
+    else:
+        print(report(config, results, errors, before, today, falls,
+                     background_lines(config["background"], found, missing)))
     if not args.dry_run:
         save_history(history_path, history, results, today, falls)
     if errors:

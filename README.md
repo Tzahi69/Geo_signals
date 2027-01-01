@@ -32,6 +32,12 @@ lifts Calm to Rising, never to Urgent.
 The program also shows how far the Nasdaq, S&P 500 and Tel Aviv 125 are below
 their highest close of the past year, and the playbook's rule at 10%, 20% and 30%.
 
+It also shows four background numbers: market fear (VIX), US financial stress,
+and how much newspapers write about war and terrorism, for the world and for
+Israel. Each is compared with its own past ten years. They are for information
+only: they have no lines, never change a status, and a missing one doesn't
+count as a failed feed.
+
 ### The files you edit
 
 - `news.toml`: your judgement of the news for each signal. The code never
@@ -46,6 +52,11 @@ their highest close of the past year, and the playbook's rule at 10%, 20% and 30
   and the Israeli 10-year yield (monthly, weeks late)
 - Yahoo Finance: Brent and Dutch TTF gas futures, Tel Aviv 125. An unofficial feed that limits
   how often you ask; the code waits and retries
+- FRED also: VIX and the St. Louis Fed Financial Stress Index
+- Geopolitical Risk Index by Dario Caldara and Matteo Iacoviello
+  ([site](https://www.matteoiacoviello.com/gpr.htm), [paper](https://www.matteoiacoviello.com/gpr_files/GPR_PAPER.pdf)),
+  CC BY 4.0, through [DataHub's copy](https://github.com/datasets/geopolitical-risk-index).
+  Monthly, weeks late; it measures newspaper coverage, mostly American
 - Bank of Israel: official shekel-dollar rate
 
 ### The daily briefing
@@ -68,6 +79,10 @@ figure for ordinary days. Limits: past news is not included, so a real Urgent
 would be rarer; there are few episodes and some overlap; credit spreads only go
 back about three years; and it uses spot Brent, not futures. The two manual
 signals are left out.
+
+It also tests the background numbers, counting a start each time one rises above
+90% of its own past ten years. The stress and newspaper indexes have been revised
+since, so this uses slightly better numbers than people had at the time.
 
 ### Tests
 

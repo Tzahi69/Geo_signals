@@ -156,3 +156,41 @@ long = "Check your split and rebalance if it drifted more than 5 points."
 fall = 30
 short = "Leave it alone."
 long = "Hold. Reread why you own each holding, and sell only if that reason is gone."
+
+# Numbers for context only. They have no lines and can't change a status.
+# Each is compared with its own past values over this many years.
+# published_after: days from a value's date until it was public (used by the backtest).
+[background]
+years = 10
+
+[background.items.vix]
+name = "Market fear (VIX)"
+about = "How nervous US stock investors are."
+source = "fred:VIXCLS"
+format = "{:.1f}"
+max_age_days = 6
+published_after = 1
+
+[background.items.stress]
+name = "Financial stress"
+about = "Strain across US lending and markets. Zero is normal; below zero is calmer."
+source = "fred:STLFSI4"
+format = "{:+.2f}"
+max_age_days = 16
+published_after = 7
+
+[background.items.gpr_world]
+name = "War and terror news, world"
+about = "How much big newspapers write about war and terrorism. 100 is the 1985-2019 average."
+source = "gpr:world"
+format = "{:.0f}"
+max_age_days = 80
+published_after = 35
+
+[background.items.gpr_israel]
+name = "War and terror news, Israel"
+about = "Share of newspaper articles about war or terrorism that mention Israel."
+source = "gpr:ISR"
+format = "{:.1f}% of articles"
+max_age_days = 80
+published_after = 35
