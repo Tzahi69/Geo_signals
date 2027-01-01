@@ -80,7 +80,7 @@ class Sources(unittest.TestCase):
 
 
 class Runs(unittest.TestCase):
-    def fetch(self, source, today):
+    def fetch(self, source, today, since=None):
         if source == "fred:DGS10":
             raise OSError("down")
         return [(today - timedelta(days=d), 50.0) for d in range(60, -1, -1)]
@@ -88,7 +88,7 @@ class Runs(unittest.TestCase):
     def test_broken_feed_does_not_stop_the_rest(self):
         results, errors = cli.run(CONFIG, {}, TODAY, self.fetch)
         self.assertEqual(len(results), 9)
-        self.assertEqual(list(errors), ["debt"])
+        self.assertEqual(set(errors), {"debt", "israel.bond_gap"})  # both use DGS10
         self.assertIn("incomplete", cli.report(CONFIG, results, errors, {}, TODAY))
 
     def test_latest_value_is_reported_beside_a_change(self):
@@ -141,6 +141,48 @@ class Runs(unittest.TestCase):
         text = cli.report(CONFIG, results, {}, {}, TODAY)
         self.assertIn("pattern to fear most", text)
         self.assertIn("48 hours", text)
+
+    def test_gap_check_lifts_israel_to_rising_but_never_urgent(self):
+        def fetch(source, today, since=None):
+            if source == "fred:IRLTLT01ILM156N":
+                return [(date(2026, m, 1), 4.0 if m < 11 else 4.6) for m in range(6, 12)]
+            return self.fetch("x", today) if source != "fred:DGS10" else [
+                (date(2026, m, d), 5.0) for m in range(6, 13) for d in (1, 15)]
+        results, errors = cli.run(CONFIG, {}, TODAY, fetch)
+        israel = {r.id: r for r in results}["israel"]
+        self.assertEqual((errors, israel.status), ({}, RISING))
+        self.assertEqual(israel.checks[0].text, "+0.60 points (gap now -0.40 points)")
+        old, _ = cli.run(CONFIG, {}, TODAY + timedelta(days=120), fetch)
+        self.assertEqual({r.id: r for r in old}["israel"].checks, ())
+
+    def test_rating_check(self):
+        for rating, expected in ((1, CALM), (2, RISING)):
+            news = {"israel": {"level": "none", "date": TODAY, "rating": rating}}
+            results, _ = cli.run(CONFIG, news, TODAY, self.fetch)
+            self.assertEqual({r.id: r.status for r in results}["israel"], expected)
+
+    def test_falls(self):
+        def fetch(source, today, since=None):
+            if source == "fred:SP500":
+                raise OSError("down")
+            last = 80.0 if source == "fred:NASDAQCOM" else 95.0
+            return [(TODAY - timedelta(days=380), 500.0),  # older than a year: ignored
+                    (TODAY - timedelta(days=90), 100.0), (TODAY, last)]
+        falls, errors = cli.read_falls(CONFIG["stocks"], TODAY, fetch)
+        self.assertEqual({k: f.step for k, f in falls.items()}, {"nasdaq": 20, "ta125": 0})
+        self.assertEqual(list(errors), ["sp500"])
+        text = cli.report(CONFIG, [], errors, {"fall:nasdaq": "10%"}, TODAY, falls)
+        self.assertIn("Nasdaq fall step: 10% -> 20%", text)
+        self.assertIn("The 20% rule applies", text)
+        self.assertIn("incomplete", text)
+        _, late = cli.read_falls(CONFIG["stocks"], TODAY + timedelta(days=6), fetch)
+        self.assertEqual(len(late), 3)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "history.csv"
+            cli.save_history(path, [], [], TODAY, falls)
+            cli.save_history(path, cli.load_history(path), [], TODAY, {})
+            self.assertEqual(cli.previous_statuses(cli.load_history(path), TODAY + timedelta(days=1)),
+                             {"fall:nasdaq": "20%", "fall:ta125": "None"})
 
 
 if __name__ == "__main__":

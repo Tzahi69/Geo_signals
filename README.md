@@ -25,17 +25,26 @@ programs; `--news FILE` uses another news file. The exit code is 1 if any feed f
 | Urgent | Serious news **and** a fresh number at its urgent line |
 | Unknown | No usable number and no news. Never shown as Calm |
 
+Two slower checks support Israel's signal: the gap between Israeli and US
+10-year yields (monthly) and the credit rating outlook. Past its line, a check
+lifts Calm to Rising, never to Urgent.
+
+The program also shows how far the Nasdaq, S&P 500 and Tel Aviv 125 are below
+their highest close of the past year, and the playbook's rule at 10%, 20% and 30%.
+
 ### The files you edit
 
 - `news.toml`: your judgement of the news for each signal. The code never
   guesses it. An entry stops counting after 7 days, so old news can't keep a
-  signal Rising. The `value` for minerals and AI spending stays until changed.
+  signal Rising. The `value` for minerals and AI spending stays until changed,
+  as does `rating` for Israel.
 - `signals.toml`: the lines, feeds and settings. Review every three months.
 
 ### Where the numbers come from
 
-- FRED: Nasdaq, US 2-year and 10-year yields, high-yield spread (about a day late)
-- Yahoo Finance: Brent and Dutch TTF gas futures. An unofficial feed that limits
+- FRED: Nasdaq, US 2-year and 10-year yields, high-yield spread, S&P 500 (about a day late)
+  and the Israeli 10-year yield (monthly, weeks late)
+- Yahoo Finance: Brent and Dutch TTF gas futures, Tel Aviv 125. An unofficial feed that limits
   how often you ask; the code waits and retries
 - Bank of Israel: official shekel-dollar rate
 
