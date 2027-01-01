@@ -39,6 +39,19 @@ programs. The exit code is 1 if any feed failed.
   how often you ask; the code waits and retries
 - Bank of Israel: official shekel-dollar rate
 
+### Testing the lines on past data
+
+```bash
+python3 -m geosignals.backtest --since 2003-01-01
+```
+
+For each line it shows how often the number reached it, when, and how often the
+Nasdaq then closed 10% or more lower within about six months, next to the same
+figure for ordinary days. Limits: past news is not included, so a real Urgent
+would be rarer; there are few episodes and some overlap; credit spreads only go
+back about three years; and it uses spot Brent, not futures. The two manual
+signals are left out.
+
 ### Tests
 
 ```bash

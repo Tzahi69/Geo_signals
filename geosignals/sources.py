@@ -63,15 +63,19 @@ def parse_yahoo(text: str) -> Series:
     return sorted(by_day.items())
 
 
-def fetch(source: str, today: date) -> Series:
+def fetch(source: str, today: date, since: date | None = None) -> Series:
     feed, _, code = source.partition(":")
-    start = (today - timedelta(days=LOOKBACK_DAYS)).isoformat()
+    since = since or today - timedelta(days=LOOKBACK_DAYS)
+    start = since.isoformat()
     quoted = urllib.parse.quote(code)
     if feed == "fred":
         url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={quoted}&cosd={start}"
         return parse_csv(_get(url), None, code)
     if feed == "yahoo":
-        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{quoted}?range=3mo&interval=1d"
+        first, last = (int(datetime(d.year, d.month, d.day, tzinfo=timezone.utc).timestamp())
+                       for d in (since, today + timedelta(days=1)))
+        url = (f"https://query1.finance.yahoo.com/v8/finance/chart/{quoted}"
+               f"?period1={first}&period2={last}&interval=1d")
         return parse_yahoo(_get_patiently(url))
     if feed == "boi":
         url = ("https://edge.boi.gov.il/FusionEdgeServer/sdmx/v2/data/dataflow/"
