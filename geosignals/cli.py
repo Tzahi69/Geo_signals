@@ -95,7 +95,6 @@ def save_history(path: Path, history: list[dict], results: list[Result], today: 
         rows.append({
             "date": today.isoformat(), "signal": r.id, "status": r.status,
             "value": r.reading.value if r.reading else "",
-            "latest": r.reading.latest if r.reading else None,
             "asof": r.reading.asof.isoformat() if r.reading else "",
             "news": r.news_level,
         })
