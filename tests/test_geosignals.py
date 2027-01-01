@@ -7,7 +7,8 @@ from pathlib import Path
 from unittest import mock
 
 from geosignals import cli, sources
-from geosignals.rules import CALM, RISING, UNKNOWN, URGENT, Reading, evaluate, measure
+from geosignals.rules import (CALM, RISING, UNKNOWN, URGENT, Background, Fall, Reading, evaluate,
+                               measure)
 
 TODAY = date(2027, 1, 1)
 CONFIG = cli.load(cli.ROOT / "signals.toml")
@@ -198,6 +199,14 @@ class Runs(unittest.TestCase):
         data = json.loads(cli.as_json(CONFIG, [], {}, {}, TODAY, {}, found, errors))
         self.assertEqual(data["errors"], {})
         self.assertEqual([b["id"] for b in data["background"] if b["error"]], ["vix"])
+
+    def test_chart_points(self):
+        results, _ = cli.run(CONFIG, {"ai": {"level": "none", "date": TODAY, "value": 0}}, TODAY, self.fetch)
+        fall = Fall(11.25649, 100.0, TODAY, TODAY, 10)
+        points = cli.chart_points(CONFIG["signals"], results, {"nasdaq": fall}, {"vix": Background(16.82, TODAY, 47, False)})
+        numeric = {id for id, s in CONFIG["signals"].items() if s["kind"] != "manual"}
+        self.assertEqual(set(points), numeric - {"debt"} | {"fall_nasdaq", "bg_vix"})  # debt's feed is down
+        self.assertEqual(points["fall_nasdaq"], ["2027-01-01", -11.256])
 
     def test_gpr_feed(self):
         text = ("month,country,country_code,share_recent,share_historical\n"

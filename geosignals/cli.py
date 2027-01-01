@@ -262,6 +262,17 @@ def report(config: dict, results: list[Result], errors: dict, before: dict, toda
     return "\n".join(lines)
 
 
+def chart_points(signals: dict, results: list[Result], falls: dict[str, Fall],
+                 found: dict[str, Background]) -> dict:
+    """Today's number for each chart on the dashboard: {id: [date, value]}. Falls are negative.
+    Manual signals have no chart."""
+    points = {r.id: [r.reading.asof, r.reading.value] for r in results
+              if r.reading and signals[r.id]["kind"] != "manual"}
+    points |= {f"fall_{id}": [f.asof, -f.percent] for id, f in falls.items()}
+    points |= {f"bg_{id}": [b.asof, b.value] for id, b in found.items()}
+    return {id: [asof.isoformat(), round(value, 3)] for id, (asof, value) in points.items()}
+
+
 def as_json(config: dict, results: list[Result], errors: dict, before: dict, today: date,
             falls: dict[str, Fall], found: dict[str, Background], missing: dict) -> str:
     return json.dumps({
@@ -292,6 +303,7 @@ def as_json(config: dict, results: list[Result], errors: dict, before: dict, tod
             "stale": found[id].stale if id in found else None,
             "error": missing.get(id),
         } for id, item in config["background"]["items"].items()],
+        "points": chart_points(config["signals"], results, falls, found),
         "errors": errors,
     }, indent=2, ensure_ascii=False)
 
